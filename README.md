@@ -111,3 +111,122 @@ Demo 1 beinhaltet eine Implementierung, die alle Einzelschritte zur Implementier
   https://spring.io/guides/gs/messaging-jms  
   https://docs.spring.io/spring-boot/docs/current/reference/html/boot-features-messaging.html  
   https://dzone.com/articles/using-jms-in-spring-boot-1  
+
+
+
+## Middleware Engineering – Message Oriented Middleware (MOM)
+## Aufgabenstellung
+Erweiterung der bestehenden Warehouse-REST-Applikation um eine Message Oriented Middleware. Lagerdaten sollen über Apache Kafka an eine Zentrale gesendet, dort gesammelt und weiterverarbeitet werden.
+
+Implementierung
+Kafka Message Consumer
+@Component
+public class MessageConsumer {
+
+    @KafkaListener(topics = "quickstart-events")
+    public void processMessage(String content) {
+        System.out.println("Read from Message Queue: " + content);
+    }
+}
+Der MessageConsumer lauscht auf dem Kafka-Topic quickstart-events und gibt empfangene Nachrichten auf der Konsole aus. Dadurch wird der erfolgreiche Empfang der Daten am Zentralrechner sichtbar gemacht.
+
+Kafka Message Producer (Testnachrichten)
+@RestController
+public class MessageProducer {
+
+    @Autowired
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    @GetMapping("/send")
+    public String sendMessage(@RequestParam String message) {
+        kafkaTemplate.send("quickstart-events", message);
+        return "Message '" + message + "' sent.";
+    }
+}
+Diese REST-Schnittstelle dient zum manuellen Senden von Testnachrichten an Kafka. Sie zeigt die grundlegende Funktionsweise der Message Queue.
+
+Versand von Warehouse-Daten über Kafka
+@RestController
+public class WarehouseKafkaSender {
+
+    private static final String TOPIC = "quickstart-events";
+
+    @Autowired
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @GetMapping("/sendWarehouseData")
+    public String sendWarehouseData(@RequestParam String warehouseId) {
+        String url = "http://localhost:8080/warehouse/" + warehouseId + "/json";
+        String warehouseJson = restTemplate.getForObject(url, String.class);
+        kafkaTemplate.send(TOPIC, warehouseJson);
+        return warehouseJson;
+    }
+}
+Hier werden die Lagerdaten eines Standorts über die bestehende REST-Schnittstelle abgerufen und anschließend als JSON-Nachricht an Kafka gesendet. Damit wird die Kopplung zwischen REST und MOM umgesetzt.
+
+Spring Boot Application
+@SpringBootApplication
+public class MessagingApplication {
+public static void main(String[] args) {
+SpringApplication.run(MessagingApplication.class, args);
+}
+}
+Dies ist der Einstiegspunkt der Kafka-basierten Spring-Boot-Anwendung.
+
+Kafka Konfiguration
+spring:
+kafka:
+bootstrap-servers: localhost:9092
+consumer:
+group-id: myGroup
+server:
+port: 8081
+Die Anwendung verbindet sich mit dem Kafka-Broker auf localhost:9092. Der Consumer ist einer Consumer-Group zugeordnet.
+
+Docker Setup (Kafka & Zookeeper)
+services:
+zookeeper:
+image: zookeeper:3.8
+ports:
+- "2181:2181"
+
+kafka:
+image: wurstmeister/kafka
+ports:
+- "9092:9092"
+Kafka und Zookeeper werden containerbasiert gestartet und bilden die zentrale Message Oriented Middleware.
+
+Technologien
+Java 21
+Spring Boot
+Apache Kafka
+REST
+JSON
+Docker & Docker Compose
+Beantwortung der Fragestellungen
+Eigenschaften von MOM:
+
+Asynchrone Kommunikation
+Lose Kopplung
+Nachrichtenpersistenz
+Skalierbarkeit
+Transiente vs. synchrone Kommunikation: Transiente Kommunikation ist zeitlich entkoppelt und benötigt keine gleichzeitige Verfügbarkeit von Sender und Empfänger. Synchrone Kommunikation blockiert den Sender bis eine Antwort empfangen wird.
+
+JMS Queue: Eine JMS Queue arbeitet nach dem Point-to-Point-Prinzip. Jede Nachricht wird genau von einem Empfänger konsumiert.
+
+JMS Topic: Ein Topic verwendet das Publish-Subscribe-Prinzip. Mehrere Empfänger können dieselbe Nachricht erhalten.
+
+Lose gekoppelte Systeme: Lose Kopplung bedeutet, dass Systeme unabhängig voneinander arbeiten können. Beispiel: Lagerstandorte senden Daten an Kafka, ohne den Zentralrechner direkt zu kennen.
+
+Quellen
+https://medium.com/@abhishekranjandev/a-comprehensive-guide-to-integrating-kafka-in-a-spring-boot-application-a4b912aee62e https://spring.io/guides/gs/messaging-jms/
+https://medium.com/@mailshine/activemq-getting-started-with-springboot-a0c3c960356e
+http://www.academictutorials.com/jms/jms-introduction.asp
+http://docs.oracle.com/javaee/1.4/tutorial/doc/JMS.html#wp84181
+https://www.oracle.com/java/technologies/java-message-service.html
+http://www.oracle.com/technetwork/articles/java/introjms-1577110.html
+https://spring.io/guides/gs/messaging-jms
+https://docs.spring.io/spring-boot/docs/current/reference/html/boot-features-messaging.html
+https://dzone.com/articles/using-jms-in-spring-boot-1
